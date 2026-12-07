@@ -85,6 +85,35 @@ def test_ingest_rejects_oversized_batch() -> None:
         assert response.status_code == 422
 
 
+def test_rate_limit_returns_429() -> None:
+    with TestClient(create_app(_settings(), rate_limit_per_minute=2)) as client:
+        assert client.get("/approvals").status_code == 200
+        assert client.get("/approvals").status_code == 200
+        limited = client.get("/approvals")
+        assert limited.status_code == 429
+        assert "retry-after" in limited.headers
+
+
+def test_body_limit_returns_413() -> None:
+    with TestClient(create_app(_settings(), max_body_bytes=10)) as client:
+        response = client.post(
+            "/ingest/traces",
+            json={
+                "spans": [
+                    {
+                        "trace_id": "trace-1",
+                        "span_id": "span-1",
+                        "service": "api-gateway",
+                        "operation": "GET /api",
+                        "start_time": "2026-12-07T00:00:00Z",
+                        "duration_ms": 25.5,
+                    }
+                ]
+            },
+        )
+        assert response.status_code == 413
+
+
 def test_api_full_approval_execution_and_rollback_flow() -> None:
     with TestClient(create_app(_settings())) as client:
         fault = client.post(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -35,6 +36,7 @@ from .models import (
     SpanBatch,
 )
 from .orchestrator import SelfHealingAgent
+from .ratelimit import SlidingWindowLimiter
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _PROTECTED_PREFIXES = ("/agent", "/approvals", "/actions", "/audit", "/ingest", "/demo")
@@ -71,11 +73,27 @@ WindowSeconds = Annotated[int | None, Query(ge=10, le=86_400)]
 
 
 def create_app(
-    settings: Settings | None = None, agent: SelfHealingAgent | None = None
+    settings: Settings | None = None,
+    agent: SelfHealingAgent | None = None,
+    rate_limit_per_minute: int | None = None,
+    max_body_bytes: int | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     owns_agent = agent is None
     agent = agent or SelfHealingAgent(settings)
+    rate_limit_per_minute = (
+        int(os.getenv("AGENT_RATE_LIMIT_PER_MINUTE", "120"))
+        if rate_limit_per_minute is None
+        else rate_limit_per_minute
+    )
+    max_body_bytes = (
+        int(os.getenv("AGENT_MAX_BODY_BYTES", "10000000"))
+        if max_body_bytes is None
+        else max_body_bytes
+    )
+    rate_limiter = (
+        SlidingWindowLimiter(rate_limit_per_minute) if rate_limit_per_minute > 0 else None
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -99,6 +117,30 @@ def create_app(
     @app.middleware("http")
     async def security_middleware(request: Request, call_next):
         path = request.url.path
+        if path.startswith(_PROTECTED_PREFIXES) and rate_limiter is not None:
+            key = request.client.host if request.client else "unknown"
+            allowed, retry_after = rate_limiter.allow(key)
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "rate limit exceeded"},
+                    headers={"Retry-After": str(int(retry_after) + 1)},
+                )
+
+        if request.method in {"POST", "PUT", "PATCH"}:
+            raw_length = request.headers.get("content-length")
+            if raw_length:
+                try:
+                    length = int(raw_length)
+                except ValueError:
+                    return JSONResponse(
+                        status_code=400, content={"detail": "invalid Content-Length"}
+                    )
+                if length > max_body_bytes:
+                    return JSONResponse(
+                        status_code=413, content={"detail": "request body too large"}
+                    )
+
         if path.startswith(_PROTECTED_PREFIXES) and settings.api_key is not None:
             provided = request.headers.get("x-api-key")
             expected = settings.api_key.get_secret_value()
