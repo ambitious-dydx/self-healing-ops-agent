@@ -20,6 +20,7 @@
   };
 
   const $ = (id) => document.getElementById(id);
+  const API_KEY_STORAGE = "self-healing-api-key";
 
   // ---------------------------------------------------------------------------
   // Formatting and safety helpers
@@ -139,6 +140,8 @@
       method,
       headers: { Accept: "application/json", ...headers },
     };
+    const apiKey = $("apiKey")?.value.trim();
+    if (apiKey) init.headers["X-API-Key"] = apiKey;
     if (body !== undefined) {
       init.headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -195,6 +198,10 @@
       {
         label: health.llm_available ? "LLM planner" : "Rules only",
         className: health.llm_available ? "badge-info" : "badge-muted",
+      },
+      {
+        label: health.auth_enabled ? "API key on" : "API key off",
+        className: health.auth_enabled ? "badge-good" : "badge-warn",
       },
     ];
     target.innerHTML = badges
@@ -622,6 +629,11 @@
   // Events and startup
   // ---------------------------------------------------------------------------
   function bindEvents() {
+    $("apiKey").addEventListener("input", (event) => {
+      const value = event.currentTarget.value.trim();
+      if (value) sessionStorage.setItem(API_KEY_STORAGE, value);
+      else sessionStorage.removeItem(API_KEY_STORAGE);
+    });
     $("refreshBtn").addEventListener("click", (event) =>
       withBusy(event.currentTarget, async () => {
         await Promise.allSettled([loadHealth(), refreshDashboard({ announce: true })]);
@@ -659,6 +671,7 @@
   }
 
   async function boot() {
+    $("apiKey").value = sessionStorage.getItem(API_KEY_STORAGE) || "";
     bindEvents();
     await Promise.allSettled([loadHealth(), refreshDashboard()]);
     if (!state.services.length) {

@@ -24,6 +24,8 @@ def test_dashboard_returns_html_with_expected_mounts() -> None:
         response = client.get("/dashboard")
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert "content-security-policy" in response.headers
         html = response.text
         for element_id in (
             "serviceGrid",
@@ -33,6 +35,7 @@ def test_dashboard_returns_html_with_expected_mounts() -> None:
             "approvalList",
             "actionList",
             "auditBody",
+            "apiKey",
         ):
             assert f'id="{element_id}"' in html
         assert "/static/dashboard.css" in html

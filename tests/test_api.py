@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from self_healing_agent.api import create_app
 from self_healing_agent.config import Settings
@@ -52,6 +53,36 @@ def test_api_smoke_ingest_analyze_health() -> None:
         analysis = client.post("/agent/analyze")
         assert analysis.status_code == 200
         assert analysis.json()["services_analyzed"] == 1
+
+
+def test_api_key_is_required_when_configured() -> None:
+    with TestClient(create_app(_settings(api_key=SecretStr("s3cret")))) as client:
+        assert client.get("/approvals").status_code == 401
+        assert (
+            client.get("/approvals", headers={"X-API-Key": "wrong"}).status_code == 401
+        )
+        assert (
+            client.get("/approvals", headers={"X-API-Key": "s3cret"}).status_code
+            == 200
+        )
+        assert client.get("/dashboard").status_code == 200
+
+
+def test_ingest_rejects_oversized_batch() -> None:
+    span = {
+        "trace_id": "trace-1",
+        "span_id": "span-1",
+        "parent_span_id": None,
+        "service": "api-gateway",
+        "operation": "GET /api",
+        "start_time": "2026-12-07T00:00:00Z",
+        "duration_ms": 25.5,
+        "status": "ok",
+        "error": None,
+    }
+    with TestClient(create_app(_settings(dry_run=True))) as client:
+        response = client.post("/ingest/traces", json={"spans": [span] * 1001})
+        assert response.status_code == 422
 
 
 def test_api_full_approval_execution_and_rollback_flow() -> None:

@@ -65,7 +65,9 @@ class OpenAICompatiblePlanner:
     def _request(
         self, cause: RootCause, service_state: ServiceState | None
     ) -> dict[str, Any]:
-        assert self.settings.openai_api_key is not None
+        api_key = self.settings.openai_api_key
+        if api_key is None:
+            raise ValueError("OpenAI API key is not configured")
         state_summary = (
             service_state.model_dump(mode="json") if service_state else "unknown service"
         )
@@ -105,9 +107,7 @@ class OpenAICompatiblePlanner:
             ],
         }
         headers = {
-            "Authorization": (
-                f"Bearer {self.settings.openai_api_key.get_secret_value()}"
-            ),
+            "Authorization": f"Bearer {api_key.get_secret_value()}",
             "Content-Type": "application/json",
         }
         url = f"{self.settings.openai_base_url.rstrip('/')}/chat/completions"

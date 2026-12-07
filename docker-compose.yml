@@ -3,10 +3,11 @@ services:
     build: .
     image: self-healing-ops-agent:local
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       AGENT_ENVIRONMENT: docker
       AGENT_DATABASE_PATH: /app/data/self_healing.db
+      AGENT_API_KEY: ${AGENT_API_KEY:-}
       AGENT_DRY_RUN: ${AGENT_DRY_RUN:-true}
       AGENT_AUTO_EXECUTE: ${AGENT_AUTO_EXECUTE:-false}
       AGENT_AUTO_EXECUTE_MAX_RISK: ${AGENT_AUTO_EXECUTE_MAX_RISK:-low}

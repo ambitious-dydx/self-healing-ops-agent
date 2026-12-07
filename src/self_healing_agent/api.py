@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -36,11 +37,19 @@ from .models import (
 from .orchestrator import SelfHealingAgent
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_PROTECTED_PREFIXES = ("/agent", "/approvals", "/actions", "/audit", "/ingest", "/demo")
+
+_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+)
 
 
 class HealthResponse(BaseModel):
     status: str
     version: str
+    auth_enabled: bool
     dry_run: bool
     auto_execute: bool
     auto_execute_max_risk: str
@@ -87,6 +96,30 @@ def create_app(
     app.state.settings = settings
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    @app.middleware("http")
+    async def security_middleware(request: Request, call_next):
+        path = request.url.path
+        if path.startswith(_PROTECTED_PREFIXES) and settings.api_key is not None:
+            provided = request.headers.get("x-api-key")
+            expected = settings.api_key.get_secret_value()
+            if not provided or not secrets.compare_digest(provided, expected):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "missing or invalid X-API-Key"},
+                    headers={"WWW-Authenticate": "ApiKey"},
+                )
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
+        )
+        if path in {"/", "/dashboard"} or path.startswith("/static/"):
+            response.headers.setdefault("Content-Security-Policy", _CSP)
+        return response
+
     @app.exception_handler(ExecutionError)
     async def _execution_error(_: Request, exc: ExecutionError) -> JSONResponse:
         status_code = 404 if isinstance(exc, NotFoundError) else 409
@@ -108,6 +141,7 @@ def create_app(
         return HealthResponse(
             status="ok",
             version=__version__,
+            auth_enabled=current.settings.api_key is not None,
             dry_run=current.settings.dry_run,
             auto_execute=current.settings.auto_execute,
             auto_execute_max_risk=current.settings.auto_execute_max_risk.value,
@@ -158,7 +192,12 @@ def create_app(
     ) -> AnalysisResult:
         return current.analyze(window_seconds)
 
-    @app.post("/agent/cycle", response_model=CycleResult, tags=["agent"])
+    @app.post(
+        "/agent/cycle",
+        response_model=CycleResult,
+        response_model_exclude={"action": {"snapshot"}},
+        tags=["agent"],
+    )
     def cycle(
         current: AgentDep,
         window_seconds: WindowSeconds = None,
@@ -172,7 +211,12 @@ def create_app(
     ) -> list[ApprovalRecord]:
         return current.list_approvals(status)
 
-    @app.get("/actions", response_model=list[ActionRecord], tags=["safety"])
+    @app.get(
+        "/actions",
+        response_model=list[ActionRecord],
+        response_model_exclude={"snapshot"},
+        tags=["safety"],
+    )
     def list_actions(
         current: AgentDep,
         status: Annotated[ActionStatus | None, Query()] = None,
@@ -184,6 +228,7 @@ def create_app(
     @app.post(
         "/approvals/{approval_id}/approve",
         response_model=ApprovalDecisionResponse,
+        response_model_exclude={"action": {"snapshot"}},
         tags=["safety"],
     )
     def approve(
@@ -200,6 +245,7 @@ def create_app(
     @app.post(
         "/approvals/{approval_id}/reject",
         response_model=ApprovalDecisionResponse,
+        response_model_exclude={"action": {"snapshot"}},
         tags=["safety"],
     )
     def reject(
@@ -216,6 +262,7 @@ def create_app(
     @app.post(
         "/actions/{action_id}/rollback",
         response_model=ActionRecord,
+        response_model_exclude={"snapshot"},
         tags=["safety"],
     )
     def rollback(

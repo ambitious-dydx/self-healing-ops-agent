@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     database_path: str = "data/self_healing.db"
     correlation_window_seconds: int = Field(default=300, ge=10, le=86_400)
 
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65_535)
+    api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("AGENT_API_KEY"),
+    )
+
     dry_run: bool = True
     auto_execute: bool = False
     auto_execute_max_risk: RiskLevel = RiskLevel.LOW
@@ -60,6 +67,9 @@ class Settings(BaseSettings):
             "environment": self.environment,
             "database_path": self.database_path,
             "correlation_window_seconds": self.correlation_window_seconds,
+            "host": self.host,
+            "port": self.port,
+            "auth_enabled": self.api_key is not None,
             "dry_run": self.dry_run,
             "auto_execute": self.auto_execute,
             "auto_execute_max_risk": self.auto_execute_max_risk.value,
