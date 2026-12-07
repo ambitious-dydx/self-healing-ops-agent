@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from self_healing_agent.config import Settings
 from self_healing_agent.models import (
     ActionStatus,
+    ActionType,
     ApprovalStatus,
     FaultRequest,
     FaultScenario,
+    PlannedRemediation,
     RiskLevel,
 )
 from self_healing_agent.orchestrator import SelfHealingAgent
@@ -96,6 +99,38 @@ def test_rollback_restores_pre_action_snapshot(
     ]
     events = {record.event_type for record in agent.list_audit(limit=50)}
     assert "action_rolled_back" in events
+
+
+class _StubLLMPlanner:
+    source = "llm"
+
+    def plan(self, cause, service_state):  # noqa: ANN001, ANN201
+        return PlannedRemediation(
+            cause_id=cause.id,
+            service=cause.service,
+            action_type=ActionType.ENABLE_CIRCUIT_BREAKER,
+            parameters={},
+            rationale="stub LLM proposal",
+            source="llm",
+        )
+
+
+def test_llm_proposal_never_auto_executes() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_path=":memory:",
+        dry_run=False,
+        auto_execute=True,
+        auto_execute_max_risk=RiskLevel.HIGH,
+    )
+    agent = SelfHealingAgent(settings, llm_planner=_StubLLMPlanner())
+    try:
+        _inject(agent, FaultScenario.CPU_SATURATION)
+        cycle = agent.cycle()
+        assert cycle.action.status is ActionStatus.AWAITING_APPROVAL
+        assert cycle.approval is not None
+    finally:
+        agent.close()
 
 
 def test_rollback_does_not_clobber_unrelated_service_changes(

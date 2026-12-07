@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from self_healing_agent.config import Settings
 from self_healing_agent.models import Metric, Span, SpanBatch
 from self_healing_agent.telemetry import TelemetryStore
 
@@ -60,3 +61,12 @@ def test_metric_rejects_non_finite_values() -> None:
             value=float("nan"),
             timestamp=datetime.now(UTC),
         )
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["file:///etc/passwd", "not-a-url", "https://user:password@example.com/v1"],
+)
+def test_openai_base_url_is_validated(url: str) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, openai_base_url=url)

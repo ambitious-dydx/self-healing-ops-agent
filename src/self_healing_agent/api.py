@@ -11,9 +11,10 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import __version__
+from .bodylimit import BodySizeLimitMiddleware
 from .config import Settings, get_settings
 from .executor import ExecutionError, NotFoundError
 from .models import (
@@ -112,6 +113,7 @@ def create_app(
     )
     app.state.agent = agent
     app.state.settings = settings
+    app.add_middleware(BodySizeLimitMiddleware, max_body_bytes=max_body_bytes)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.middleware("http")
@@ -127,24 +129,12 @@ def create_app(
                     headers={"Retry-After": str(int(retry_after) + 1)},
                 )
 
-        if request.method in {"POST", "PUT", "PATCH"}:
-            raw_length = request.headers.get("content-length")
-            if raw_length:
-                try:
-                    length = int(raw_length)
-                except ValueError:
-                    return JSONResponse(
-                        status_code=400, content={"detail": "invalid Content-Length"}
-                    )
-                if length > max_body_bytes:
-                    return JSONResponse(
-                        status_code=413, content={"detail": "request body too large"}
-                    )
-
         if path.startswith(_PROTECTED_PREFIXES) and settings.api_key is not None:
             provided = request.headers.get("x-api-key")
             expected = settings.api_key.get_secret_value()
-            if not provided or not secrets.compare_digest(provided, expected):
+            if not provided or not secrets.compare_digest(
+                provided.encode("utf-8"), expected.encode("utf-8")
+            ):
                 return JSONResponse(
                     status_code=401,
                     content={"detail": "missing or invalid X-API-Key"},
@@ -198,7 +188,7 @@ def create_app(
         summary="Ingest spans (envelope or bare list)",
     )
     def ingest_traces(
-        payload: SpanBatch | list[Span],
+        payload: SpanBatch | Annotated[list[Span], Field(max_length=1000)],
         current: AgentDep,
     ) -> IngestResponse:
         spans = payload.spans if isinstance(payload, SpanBatch) else payload
@@ -216,7 +206,7 @@ def create_app(
         summary="Ingest metrics (envelope or bare list)",
     )
     def ingest_metrics(
-        payload: MetricBatch | list[Metric],
+        payload: MetricBatch | Annotated[list[Metric], Field(max_length=5000)],
         current: AgentDep,
     ) -> IngestResponse:
         metrics = payload.metrics if isinstance(payload, MetricBatch) else payload
@@ -250,8 +240,10 @@ def create_app(
     def list_approvals(
         current: AgentDep,
         status: Annotated[ApprovalStatus | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
     ) -> list[ApprovalRecord]:
-        return current.list_approvals(status)
+        return current.list_approvals(status, limit=limit, offset=offset)
 
     @app.get(
         "/actions",

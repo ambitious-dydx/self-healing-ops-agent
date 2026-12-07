@@ -98,7 +98,7 @@ class RemediationExecutor:
                 timestamp=now,
             )
 
-            auto = may_auto_execute(
+            auto = proposal.source != "llm" and may_auto_execute(
                 action.action_type,
                 auto_execute=self.settings.auto_execute,
                 max_risk=self.settings.auto_execute_max_risk,

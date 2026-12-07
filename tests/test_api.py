@@ -83,6 +83,8 @@ def test_ingest_rejects_oversized_batch() -> None:
     with TestClient(create_app(_settings(dry_run=True))) as client:
         response = client.post("/ingest/traces", json={"spans": [span] * 1001})
         assert response.status_code == 422
+        bare_list = client.post("/ingest/traces", json=[span] * 1001)
+        assert bare_list.status_code == 422
 
 
 def test_rate_limit_returns_429() -> None:

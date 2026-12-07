@@ -109,8 +109,9 @@ propose or explain an action, but it can never approve or execute one.
    back; the snapshot is restored and the rollback is audited.
 8. **The LLM has no execution path.** It receives a cause and service state, and
    returns at most an action type plus rationale. Mutation parameters are derived
-   by trusted code from cluster state, and the result still passes through the risk
-   policy, approval, dry-run, and snapshot gates.
+   by trusted code from cluster state, and LLM-sourced proposals always require
+   human approval, even when auto-execution is enabled. The result still passes
+   through the risk policy, approval, dry-run, and snapshot gates.
 9. **Protected endpoints can require an API key.** Set `AGENT_API_KEY` and send
    `X-API-Key` for `/agent`, `/approvals`, `/actions`, `/audit`, `/ingest`, and
    `/demo` routes. The dashboard has a key field. Docker Compose binds the service

@@ -7,8 +7,9 @@ dry-run is on, automatic execution is off, and the LLM planner is disabled.
 from __future__ import annotations
 
 from functools import lru_cache
+from urllib.parse import urlparse
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .models import RiskLevel
@@ -56,6 +57,16 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("OPENAI_MODEL", "AGENT_OPENAI_MODEL"),
     )
     llm_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+
+    @field_validator("openai_base_url")
+    @classmethod
+    def _validate_openai_base_url(cls, value: str) -> str:
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("OPENAI_BASE_URL must be an absolute http(s) URL")
+        if parsed.username or parsed.password:
+            raise ValueError("OPENAI_BASE_URL must not contain credentials")
+        return value
 
     def llm_available(self) -> bool:
         return self.llm_enabled and self.openai_api_key is not None

@@ -119,9 +119,12 @@ class SelfHealingAgent:
         return self.executor.rollback(action_id, actor=actor, note=note)
 
     def list_approvals(
-        self, status: ApprovalStatus | None = None
+        self,
+        status: ApprovalStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
     ) -> list[ApprovalRecord]:
-        return self.storage.list_approvals(status=status)
+        return self.storage.list_approvals(status=status, limit=limit, offset=offset)
 
     def list_actions(
         self,
