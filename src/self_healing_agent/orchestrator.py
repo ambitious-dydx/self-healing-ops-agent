@@ -10,6 +10,7 @@ from .executor import RemediationExecutor
 from .llm import OpenAICompatiblePlanner
 from .models import (
     ActionRecord,
+    ActionStatus,
     AnalysisResult,
     ApprovalRecord,
     ApprovalStatus,
@@ -121,6 +122,14 @@ class SelfHealingAgent:
         self, status: ApprovalStatus | None = None
     ) -> list[ApprovalRecord]:
         return self.storage.list_approvals(status=status)
+
+    def list_actions(
+        self,
+        status: ActionStatus | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[ActionRecord]:
+        return self.storage.list_actions(limit=limit, offset=offset, status=status)
 
     def list_audit(self, limit: int = 100, offset: int = 0) -> list[AuditRecord]:
         return self.storage.list_audit(limit=limit, offset=offset)

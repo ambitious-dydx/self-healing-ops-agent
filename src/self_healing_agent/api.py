@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__
@@ -14,6 +16,7 @@ from .config import Settings, get_settings
 from .executor import ExecutionError, NotFoundError
 from .models import (
     ActionRecord,
+    ActionStatus,
     ActorRequest,
     AnalysisResult,
     ApprovalRecord,
@@ -31,6 +34,8 @@ from .models import (
     SpanBatch,
 )
 from .orchestrator import SelfHealingAgent
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 class HealthResponse(BaseModel):
@@ -80,11 +85,22 @@ def create_app(
     )
     app.state.agent = agent
     app.state.settings = settings
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.exception_handler(ExecutionError)
     async def _execution_error(_: Request, exc: ExecutionError) -> JSONResponse:
         status_code = 404 if isinstance(exc, NotFoundError) else 409
         return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/dashboard", status_code=307)
+
+    @app.get("/dashboard", include_in_schema=False)
+    def dashboard() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "dashboard.html", media_type="text/html"
+        )
 
     @app.get("/healthz", response_model=HealthResponse, tags=["system"])
     def healthz(request: Request) -> HealthResponse:
@@ -155,6 +171,15 @@ def create_app(
         status: Annotated[ApprovalStatus | None, Query()] = None,
     ) -> list[ApprovalRecord]:
         return current.list_approvals(status)
+
+    @app.get("/actions", response_model=list[ActionRecord], tags=["safety"])
+    def list_actions(
+        current: AgentDep,
+        status: Annotated[ActionStatus | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[ActionRecord]:
+        return current.list_actions(status=status, limit=limit, offset=offset)
 
     @app.post(
         "/approvals/{approval_id}/approve",

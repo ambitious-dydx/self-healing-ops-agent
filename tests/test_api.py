@@ -84,6 +84,10 @@ def test_api_full_approval_execution_and_rollback_flow() -> None:
         assert approved_body["action"]["status"] == "executed"
         action_id = approved_body["action"]["id"]
 
+        executed = client.get("/actions", params={"status": "executed"})
+        assert executed.status_code == 200
+        assert any(item["id"] == action_id for item in executed.json())
+
         rolled_back = client.post(
             f"/actions/{action_id}/rollback",
             json={"actor": "api-test", "note": "restore snapshot"},

@@ -15,6 +15,7 @@ from typing import Any
 
 from .models import (
     ActionRecord,
+    ActionStatus,
     ApprovalRecord,
     ApprovalStatus,
     AuditRecord,
@@ -166,12 +167,21 @@ class Storage:
             ).fetchone()
         return self._row_to_action(row) if row else None
 
-    def list_actions(self, limit: int = 100, offset: int = 0) -> list[ActionRecord]:
+    def list_actions(
+        self,
+        limit: int = 100,
+        offset: int = 0,
+        status: ActionStatus | None = None,
+    ) -> list[ActionRecord]:
+        query = "SELECT * FROM actions"
+        params: list[Any] = []
+        if status is not None:
+            query += " WHERE status = ?"
+            params.append(status.value)
+        query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
         with self._lock:
-            rows = self._conn.execute(
-                "SELECT * FROM actions ORDER BY created_at DESC LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
+            rows = self._conn.execute(query, params).fetchall()
         return [self._row_to_action(row) for row in rows]
 
     @staticmethod

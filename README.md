@@ -21,6 +21,8 @@ propose or explain an action, but it can never approve or execute one.
   rollback of executed actions.
 - Persists actions, approvals, and audit events in SQLite.
 - Ships an in-memory demo cluster with four fault-injection scenarios.
+- Includes a browser control room for fault injection, cause review, approvals,
+  action history, rollback, and audit inspection.
 
 ## Architecture
 
@@ -122,11 +124,18 @@ cp .env.example .env
 uvicorn self_healing_agent.main:app --reload
 ```
 
-Open <http://localhost:8000/docs> for the generated OpenAPI UI, or:
+Open <http://localhost:8000/> for the control room, or
+<http://localhost:8000/docs> for the generated OpenAPI UI.
 
-```bash
-curl -s http://localhost:8000/healthz
-```
+The dashboard provides:
+
+- cluster/service health cards
+- fault injection for latency, errors, CPU saturation, and bad deploys
+- one-click agent cycle or analysis-only runs
+- ranked root causes with evidence
+- pending approvals with approve/reject controls
+- executed actions with rollback
+- SQLite-backed audit log
 
 Default safety posture is conservative: dry-run on, automatic execution off,
 LLM planner off.
@@ -157,6 +166,8 @@ observed.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `GET` | `/` | Redirects to the dashboard. |
+| `GET` | `/dashboard` | Browser control room. |
 | `GET` | `/healthz` | Liveness and current safety configuration. |
 | `POST` | `/ingest/traces` | Ingest spans as `{"spans": [...]}` or a bare list. |
 | `POST` | `/ingest/metrics` | Ingest metrics as `{"metrics": [...]}` or a bare list. |
@@ -165,6 +176,7 @@ observed.
 | `GET` | `/approvals` | List approvals, optionally `?status=pending`. |
 | `POST` | `/approvals/{id}/approve` | Approve and execute the linked action. |
 | `POST` | `/approvals/{id}/reject` | Reject the linked action. |
+| `GET` | `/actions` | List actions, optionally `?status=executed`. |
 | `POST` | `/actions/{id}/rollback` | Restore the snapshot for an executed action. |
 | `GET` | `/audit` | Newest-first audit records (`limit`, `offset`). |
 | `POST` | `/demo/fault` | Inject a demo fault and optionally seed evidence. |

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#07131a" />
+    <meta
+      name="description"
+      content="Self-Healing Ops dashboard for distributed systems correlation and guarded remediation."
+    />
+    <title>Self-Healing Ops · Control Room</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/dashboard.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="/dashboard" aria-label="Self-Healing Ops dashboard home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img">
+            <path d="M24 5 41 14.5v19L24 43 7 33.5v-19Z" />
+            <path d="M24 15v18M15 20l18 8M33 20l-18 8" />
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-title">Self-Healing Ops</span>
+          <span class="brand-subtitle">Distributed systems control plane</span>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <div id="systemBadges" class="badge-row" aria-label="Agent configuration">
+          <span class="badge badge-muted">Connecting…</span>
+        </div>
+        <label class="operator-field">
+          <span>Operator</span>
+          <input
+            id="operatorName"
+            type="text"
+            value="dashboard-operator"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Operator name"
+          />
+        </label>
+        <button id="refreshBtn" class="btn btn-ghost" type="button">Refresh</button>
+        <button id="runCycleBtn" class="btn btn-primary" type="button">
+          Run agent cycle
+        </button>
+      </div>
+    </header>
+
+    <main class="dashboard">
+      <section class="overview" aria-labelledby="overviewTitle">
+        <div class="overview-copy">
+          <p class="eyebrow">Live control room</p>
+          <h1 id="overviewTitle">Keep the fleet steady.</h1>
+          <p>
+            Correlate telemetry, rank the origin, and remediate with an explicit
+            safety gate between the agent and the cluster.
+          </p>
+        </div>
+        <div class="kpi-grid" aria-label="Fleet summary">
+          <article class="kpi">
+            <span class="kpi-label">Services</span>
+            <strong id="kpiServices" class="kpi-value">–</strong>
+            <span class="kpi-detail">in the demo cluster</span>
+          </article>
+          <article class="kpi">
+            <span class="kpi-label">Degraded</span>
+            <strong id="kpiDegraded" class="kpi-value">–</strong>
+            <span class="kpi-detail">need attention</span>
+          </article>
+          <article class="kpi">
+            <span class="kpi-label">Approvals</span>
+            <strong id="kpiApprovals" class="kpi-value">–</strong>
+            <span class="kpi-detail">waiting for a human</span>
+          </article>
+          <article class="kpi">
+            <span class="kpi-label">Executed</span>
+            <strong id="kpiExecuted" class="kpi-value">–</strong>
+            <span class="kpi-detail">actions with snapshots</span>
+          </article>
+        </div>
+      </section>
+
+      <div class="dashboard-grid">
+        <section class="panel panel-cluster" aria-labelledby="clusterTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Topology</p>
+              <h2 id="clusterTitle">Cluster health</h2>
+            </div>
+            <span id="clusterUpdated" class="panel-meta">Awaiting data</span>
+          </div>
+          <div id="serviceGrid" class="service-grid" aria-live="polite">
+            <div class="empty-state compact">Loading services…</div>
+          </div>
+        </section>
+
+        <section class="panel panel-fault" aria-labelledby="faultTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Chaos controls</p>
+              <h2 id="faultTitle">Inject a fault</h2>
+            </div>
+            <span class="panel-meta">demo adapter</span>
+          </div>
+          <form id="faultForm">
+            <fieldset class="scenario-grid">
+              <legend class="sr-only">Fault scenario</legend>
+              <label class="scenario-card">
+                <input type="radio" name="scenario" value="latency_spike" checked />
+                <span class="scenario-tag">LAT</span>
+                <span class="scenario-copy">
+                  <strong>Latency spike</strong>
+                  <small>Slow dependency calls</small>
+                </span>
+              </label>
+              <label class="scenario-card">
+                <input type="radio" name="scenario" value="error_burst" />
+                <span class="scenario-tag">ERR</span>
+                <span class="scenario-copy">
+                  <strong>Error burst</strong>
+                  <small>Concentrated failures</small>
+                </span>
+              </label>
+              <label class="scenario-card">
+                <input type="radio" name="scenario" value="cpu_saturation" />
+                <span class="scenario-tag">CPU</span>
+                <span class="scenario-copy">
+                  <strong>CPU saturation</strong>
+                  <small>Capacity exhaustion</small>
+                </span>
+              </label>
+              <label class="scenario-card">
+                <input type="radio" name="scenario" value="bad_deploy" />
+                <span class="scenario-tag">DPL</span>
+                <span class="scenario-copy">
+                  <strong>Bad deploy</strong>
+                  <small>Version regression</small>
+                </span>
+              </label>
+            </fieldset>
+
+            <div class="form-row">
+              <label class="field">
+                <span>Target service</span>
+                <select id="faultService"></select>
+              </label>
+            </div>
+
+            <div class="check-row">
+              <label class="check">
+                <input id="seedTelemetry" type="checkbox" checked />
+                <span>Seed telemetry</span>
+              </label>
+              <label class="check">
+                <input id="resetTelemetry" type="checkbox" />
+                <span>Reset buffer</span>
+              </label>
+            </div>
+
+            <button id="injectFaultBtn" class="btn btn-danger-soft btn-block" type="submit">
+              Inject fault
+            </button>
+            <p id="faultResult" class="hint" aria-live="polite">
+              The in-memory cluster resets when the agent restarts.
+            </p>
+          </form>
+        </section>
+
+        <section class="panel panel-causes" aria-labelledby="causesTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Correlation engine</p>
+              <h2 id="causesTitle">Ranked root causes</h2>
+            </div>
+            <button id="analyzeBtn" class="btn btn-ghost btn-small" type="button">
+              Analyze only
+            </button>
+          </div>
+          <div id="cycleSummary" class="summary-strip" hidden></div>
+          <div id="causeList" class="cause-list">
+            <div class="empty-state">
+              <strong>No analysis yet.</strong>
+              <span>Inject a fault, then run a cycle or analyze the signals.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel panel-approvals" aria-labelledby="approvalsTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Human gate</p>
+              <h2 id="approvalsTitle">Pending approvals</h2>
+            </div>
+            <span id="approvalCount" class="count-pill">0</span>
+          </div>
+          <div id="approvalList" class="stack-list" aria-live="polite">
+            <div class="empty-state compact">No approvals waiting.</div>
+          </div>
+        </section>
+
+        <section class="panel panel-actions" aria-labelledby="actionsTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Remediation ledger</p>
+              <h2 id="actionsTitle">Recent actions</h2>
+            </div>
+            <span class="panel-meta">newest first</span>
+          </div>
+          <div id="actionList" class="stack-list" aria-live="polite">
+            <div class="empty-state compact">No actions recorded.</div>
+          </div>
+        </section>
+
+        <section class="panel panel-audit" aria-labelledby="auditTitle">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">Safety trail</p>
+              <h2 id="auditTitle">Audit log</h2>
+            </div>
+            <span class="panel-meta">SQLite-backed</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Time</th>
+                  <th scope="col">Event</th>
+                  <th scope="col">Actor</th>
+                  <th scope="col">Detail</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="auditBody"></tbody>
+            </table>
+            <div id="auditEmpty" class="empty-state compact" hidden>
+              No audit events recorded.
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>Self-Healing Ops Agent</span>
+      <span class="footer-divider" aria-hidden="true">·</span>
+      <a href="/docs">OpenAPI docs</a>
+      <span class="footer-divider" aria-hidden="true">·</span>
+      <span>Dry-run and approval gates are enforced server-side.</span>
+    </footer>
+
+    <div
+      id="toastRegion"
+      class="toast-region"
+      aria-live="polite"
+      aria-atomic="false"
+    ></div>
+
+    <noscript>
+      <div class="noscript">This dashboard needs JavaScript to talk to the agent API.</div>
+    </noscript>
+
+    <script src="/static/dashboard.js" defer></script>
+  </body>
+</html>
