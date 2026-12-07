@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Correlate observability signals, rank root causes, and remediate distributed systems with human-in-the-loop safety."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Amos Daniel", email = "ambitiousdydx@gmail.com" }]
 dependencies = [
   "fastapi>=0.115,<1.0",
