@@ -118,8 +118,9 @@ propose or explain an action, but it can never approve or execute one.
 10. **Rollback is scoped.** Restoring an action snapshot only restores the service
     that action changed, so unrelated later changes are not clobbered.
 11. **Ingestion is bounded.** Span/metric batches, string fields, attribute maps,
-    and the in-memory telemetry buffers all have maximum sizes. Snapshots are
-    excluded from API responses.
+    and the in-memory telemetry buffers all have maximum sizes. Protected routes
+    are rate-limited per client, oversized request bodies are rejected, and
+    snapshots are excluded from API responses.
 
 ## Quick start
 
@@ -161,6 +162,8 @@ The app reads environment variables and an optional `.env` file.
 | `AGENT_HOST` | `127.0.0.1` | Bind address for the console runner. |
 | `AGENT_PORT` | `8000` | Bind port for the console runner. |
 | `AGENT_API_KEY` | unset | When set, protected routes require `X-API-Key`. |
+| `AGENT_RATE_LIMIT_PER_MINUTE` | `120` | Per-client limit on protected routes; `0` disables. |
+| `AGENT_MAX_BODY_BYTES` | `10000000` | Maximum declared request body size. |
 | `AGENT_CORRELATION_WINDOW_SECONDS` | `300` | Default correlation window. |
 | `AGENT_DRY_RUN` | `true` | Simulate without mutating the cluster. |
 | `AGENT_AUTO_EXECUTE` | `false` | Permit configured low/medium-risk auto execution. |
