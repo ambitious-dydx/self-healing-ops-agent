@@ -7,17 +7,22 @@ demo keeps them in memory and correlation runs over a bounded time window.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Iterable
 from threading import RLock
 
 from .models import Metric, Span
 
+MAX_SPANS = 50_000
+MAX_METRICS = 50_000
+
 
 class TelemetryStore:
-    def __init__(self) -> None:
+    def __init__(self, max_spans: int = MAX_SPANS, max_metrics: int = MAX_METRICS) -> None:
         self._lock = RLock()
+        self._max_spans = max_spans
         self._spans: dict[tuple[str, str], Span] = {}
-        self._metrics: list[Metric] = []
+        self._metrics: deque[Metric] = deque(maxlen=max_metrics)
 
     def ingest_spans(self, spans: Iterable[Span]) -> int:
         accepted = 0
@@ -27,6 +32,8 @@ class TelemetryStore:
                 if key not in self._spans:
                     self._spans[key] = span
                     accepted += 1
+                    if len(self._spans) > self._max_spans:
+                        self._spans.pop(next(iter(self._spans)))
         return accepted
 
     def ingest_metrics(self, metrics: Iterable[Metric]) -> int:

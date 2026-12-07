@@ -98,6 +98,31 @@ def test_rollback_restores_pre_action_snapshot(
     assert "action_rolled_back" in events
 
 
+def test_rollback_does_not_clobber_unrelated_service_changes(
+    make_agent: Callable[..., SelfHealingAgent],
+) -> None:
+    agent = make_agent(
+        dry_run=False,
+        auto_execute=True,
+        auto_execute_max_risk=RiskLevel.MEDIUM,
+    )
+    _inject(agent, FaultScenario.CPU_SATURATION)
+    executed = agent.cycle().action
+
+    agent.inject_fault(
+        FaultRequest(
+            scenario=FaultScenario.BAD_DEPLOY,
+            service="notification-service",
+            reset_telemetry=False,
+        )
+    )
+    unrelated_after = agent.cluster.get_service("notification-service")
+
+    agent.rollback(executed.id, actor="on-call")
+
+    assert agent.cluster.get_service("notification-service") == unrelated_after
+
+
 def test_manual_approval_is_required_when_auto_execute_is_disabled(
     make_agent: Callable[..., SelfHealingAgent],
 ) -> None:

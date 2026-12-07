@@ -6,13 +6,24 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 def utc_now() -> datetime:
     """Return an aware UTC timestamp."""
 
     return datetime.now(UTC)
+
+
+def _bounded_mapping(
+    value: dict[str, str], key_limit: int = 128, value_limit: int = 512
+) -> dict[str, str]:
+    for key, item in value.items():
+        if len(key) > key_limit or len(item) > value_limit:
+            raise ValueError(
+                f"mapping keys must be <= {key_limit} chars and values <= {value_limit} chars"
+            )
+    return value
 
 
 class CauseType(StrEnum):
@@ -75,16 +86,21 @@ class Span(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    trace_id: str = Field(min_length=1)
-    span_id: str = Field(min_length=1)
-    parent_span_id: str | None = None
-    service: str = Field(min_length=1)
-    operation: str = Field(min_length=1)
+    trace_id: str = Field(min_length=1, max_length=128)
+    span_id: str = Field(min_length=1, max_length=128)
+    parent_span_id: str | None = Field(default=None, max_length=128)
+    service: str = Field(min_length=1, max_length=128)
+    operation: str = Field(min_length=1, max_length=256)
     start_time: datetime
-    duration_ms: float = Field(ge=0)
-    status: str = "ok"
-    error: str | None = None
-    attributes: dict[str, str] = Field(default_factory=dict)
+    duration_ms: float = Field(ge=0, le=3_600_000, allow_inf_nan=False)
+    status: str = Field(default="ok", max_length=64)
+    error: str | None = Field(default=None, max_length=2000)
+    attributes: dict[str, str] = Field(default_factory=dict, max_length=64)
+
+    @field_validator("attributes")
+    @classmethod
+    def _bounded_attributes(cls, value: dict[str, str]) -> dict[str, str]:
+        return _bounded_mapping(value)
 
     def is_error(self) -> bool:
         if self.error:
@@ -97,19 +113,24 @@ class Metric(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    service: str = Field(min_length=1)
-    name: str = Field(min_length=1)
-    value: float
+    service: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=128)
+    value: float = Field(allow_inf_nan=False)
     timestamp: datetime
-    labels: dict[str, str] = Field(default_factory=dict)
+    labels: dict[str, str] = Field(default_factory=dict, max_length=64)
+
+    @field_validator("labels")
+    @classmethod
+    def _bounded_labels(cls, value: dict[str, str]) -> dict[str, str]:
+        return _bounded_mapping(value)
 
 
 class SpanBatch(BaseModel):
-    spans: list[Span] = Field(min_length=1)
+    spans: list[Span] = Field(min_length=1, max_length=1000)
 
 
 class MetricBatch(BaseModel):
-    metrics: list[Metric] = Field(min_length=1)
+    metrics: list[Metric] = Field(min_length=1, max_length=5000)
 
 
 class IngestResponse(BaseModel):
@@ -173,15 +194,15 @@ class AnalysisResult(BaseModel):
 
 
 class ServiceState(BaseModel):
-    name: str
-    replicas: int = Field(ge=0)
-    version: str
-    previous_version: str | None = None
-    cpu: float = Field(ge=0, le=1)
-    error_rate: float = Field(ge=0, le=1)
-    latency_ms: float = Field(ge=0)
+    name: str = Field(min_length=1, max_length=128)
+    replicas: int = Field(ge=0, le=10_000)
+    version: str = Field(min_length=1, max_length=64)
+    previous_version: str | None = Field(default=None, max_length=64)
+    cpu: float = Field(ge=0, le=1, allow_inf_nan=False)
+    error_rate: float = Field(ge=0, le=1, allow_inf_nan=False)
+    latency_ms: float = Field(ge=0, le=3_600_000, allow_inf_nan=False)
     circuit_breaker_open: bool = False
-    status: str = "healthy"
+    status: str = Field(default="healthy", max_length=64)
     updated_at: datetime = Field(default_factory=utc_now)
 
 
@@ -192,7 +213,7 @@ class ClusterSnapshot(BaseModel):
 
 class FaultRequest(BaseModel):
     scenario: FaultScenario
-    service: str | None = None
+    service: str | None = Field(default=None, max_length=128)
     seed_telemetry: bool = True
     reset_telemetry: bool = False
 
@@ -212,12 +233,12 @@ class FaultResponse(BaseModel):
 
 
 class PlannedRemediation(BaseModel):
-    cause_id: str
-    service: str
+    cause_id: str = Field(max_length=128)
+    service: str = Field(max_length=128)
     action_type: ActionType
-    parameters: dict[str, Any] = Field(default_factory=dict)
-    rationale: str
-    source: str = "rules"
+    parameters: dict[str, Any] = Field(default_factory=dict, max_length=32)
+    rationale: str = Field(max_length=2000)
+    source: str = Field(default="rules", max_length=64)
 
 
 class ActionRecord(BaseModel):
@@ -269,10 +290,10 @@ class CycleResult(BaseModel):
 
 
 class DecisionRequest(BaseModel):
-    decided_by: str = Field(default="operator", min_length=1)
-    note: str | None = None
+    decided_by: str = Field(default="operator", min_length=1, max_length=128)
+    note: str | None = Field(default=None, max_length=2000)
 
 
 class ActorRequest(BaseModel):
-    actor: str = Field(default="operator", min_length=1)
-    note: str | None = None
+    actor: str = Field(default="operator", min_length=1, max_length=128)
+    note: str | None = Field(default=None, max_length=2000)

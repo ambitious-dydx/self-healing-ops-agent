@@ -317,7 +317,7 @@ class RemediationExecutor:
             if action.snapshot is None:
                 raise InvalidActionState(f"action {action.id} has no snapshot")
 
-            self.cluster.restore(action.snapshot)
+            self.cluster.restore_service(action.snapshot, action.service)
             action.status = ActionStatus.ROLLED_BACK
             action.rolled_back_at = utc_now()
             action.result = {

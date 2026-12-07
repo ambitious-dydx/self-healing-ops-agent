@@ -165,6 +165,14 @@ class DemoCluster:
                 for name, state in snapshot.services.items()
             }
 
+    def restore_service(self, snapshot: ClusterSnapshot, service: str) -> None:
+        """Restore one service without clobbering unrelated later changes."""
+
+        with self._lock:
+            if service not in snapshot.services:
+                raise KeyError(f"service {service!r} is not present in the snapshot")
+            self._services[service] = snapshot.services[service].model_copy(deep=True)
+
     def inject_fault(
         self, scenario: FaultScenario, service: str
     ) -> tuple[ServiceState, ServiceState]:
