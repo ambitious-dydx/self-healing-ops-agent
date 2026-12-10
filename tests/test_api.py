@@ -55,6 +55,11 @@ def test_api_smoke_ingest_analyze_health() -> None:
         assert analysis.json()["services_analyzed"] == 1
 
 
+def test_blank_api_key_disables_auth() -> None:
+    with TestClient(create_app(_settings(api_key=""))) as client:
+        assert client.get("/approvals").status_code == 200
+
+
 def test_api_key_is_required_when_configured() -> None:
     with TestClient(create_app(_settings(api_key=SecretStr("s3cret")))) as client:
         assert client.get("/approvals").status_code == 401

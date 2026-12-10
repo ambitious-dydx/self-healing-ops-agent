@@ -341,7 +341,7 @@ pytest -q --cov=self_healing_agent --cov-report=term-missing
 Current result in this repository:
 
 ```text
-24 passed
+43 passed
 All checks passed!
 92% statement coverage (pytest-cov)
 ```

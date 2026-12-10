@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     )
     llm_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
 
+    @field_validator("api_key", "openai_api_key", mode="before")
+    @classmethod
+    def _blank_secret_is_none(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            return value if value.get_secret_value() else None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("openai_base_url")
     @classmethod
     def _validate_openai_base_url(cls, value: str) -> str:
